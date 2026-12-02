@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
-description: Evaluation Driven Development demonstration with promptfoo
+description: "Weekly Jira Summary - Stage 3 EDD evaluation"
 
 # Define prompts to test - template that includes base prompt
 prompts:
-  - "@prompt-under-test.md {{request}}"
+  - file://prompt-under-test.md
 
 # External evaluation script for custom deterministic evaluations
 # This script contains custom assertion functions used in tests
@@ -18,22 +18,11 @@ defaultTest:
     # SPECIFY the Provider by the Label from the providers section.
     #
     # Devin CLI grader — ACTIVE
-    provider: 'Devin SWE-1.6'
-    #
-    # GitHub Copilot CLI grader
-    # provider: 'GitHub Haiku'
-    #
+    # provider: 'Devin SWE-1.7'
+    # provider: 'Devin Sonnet 5.5 Medium'
+
     # Claude Code CLI grader
-    # provider: 'Claude Haiku'
-    #
-    # Kiro CLI grader
-    # provider: 'Kiro Sonnet'
-    #
-    # Google Antigravity (AGY) CLI grader
-    # provider: 'Gemini Flash'
-    #
-    # Ollama Grader
-    # provider: 'Ollama Qwen'
+    provider: 'Claude Haiku 5.5'
 
 providers:
   # ========================================
@@ -44,84 +33,37 @@ providers:
   # Provider mode: prompt is plain text
   #
   # Devin CLI provider
-  - id: 'exec: node ./devin.js'
-    label: 'Devin SWE-1.6'
-    config:
-      model: 'SWE-1.6'
-
-  # Devin CLI provider — file-based (fixes ENAMETOOLONG on Windows for prompts >32k)
-  #- id: 'file://devinProvider.js'
-  #  label: 'Devin SWE-1.6 (file provider)'
-  #  config:
-  #    model: 'SWE-1.6'
-
-  # Devin CLI provider — For Testing a Second Model
-  # MUST Use Label to differentiate providers with same ID (first in wins otherwise)
   # - id: 'exec: node ./devin.js'
-  #   label: 'Haiku' # MUST provide label when using same provider with different config!
+  #   label: 'Devin SWE-1.7'
   #   config:
-  #     model: 'claude-haiku-4.5'
+  #     model: 'SWE-1.7'
 
-  # GitHub Copilot CLI provider
-  # - id: 'exec: node ./gh_copilot.js'
-  #   label: 'GitHub Haiku'
+  # - id: 'exec: node ./devin.js'
+  #   label: 'Devin Sonnet 5.5 Medium'
   #   config:
-  #     model: 'claude-haiku-4.5'
+  #     model: 'claude-sonnet-5-5-medium'
 
   # Claude Code CLI provider
-  # - id: 'exec: node ./claude.js'
-  #   label: 'Claude Haiku'
-  #   config:
-  #     model: 'haiku'
-
-  # Google Antigravity (AGY) CLI provider
-  # - id: 'exec: node ./agy.js'
-  #   label: 'Gemini Flash'
-  #   config:
-  #     model: 'gemini-3.5-flash'
-
-  # Kiro CLI provider
-  # - id: 'exec: node ./kiro.js'
-  #   label: 'Kiro Sonnet'
-  #   config:
-  #     model: 'claude-sonnet-4.6'
-
-  # Ollama provider
-  # - id: 'exec: node ./ollama.js'
-  #   label: 'Ollama Qwen'
-  #   config:
-  #     host: localhost # defaults to localhost
-  #     port: 1234 # defaults to 11434
-  #     endpoint: 'api/chat/completions' # defaults to api/v1/chat
-  #     model: 'qwen/qwen3-8b' # defaults to llama2
-  #     documentRoot: './' # optional, if provided ollama.js will replace `@doc.md` with contents of `doc.md.` recursively.
+  - id: 'exec: node ./claude.js'
+    label: 'Claude Haiku 5.5'
+    config:
+      model: 'haiku'
 
 # Test cases with different evaluation types
 tests:
   # ========================================
   # DETERMINISTIC EVALUATIONS (contains/equiv)
   # ========================================
-  - vars:
-      request: 'What is the difference between let and const in JavaScript?'
-    description: 'JavaScript concepts - deterministic eval'
+  - description: 'Jira weekly summary - Busy week structure validation'
+    vars:
+      jira_data: file://fixtures/busy_week_fixture.json
     assert:
       - type: contains
-        value: 'let'
+        value: "## ✨ Highlights"
       - type: contains
-        value: 'const'
+        value: "## 🎯 Accomplished"
       - type: contains
-        value: 'reassign'
-
-  - vars:
-      request: 'How do I reverse a string in Python?'
-    description: 'Python coding - deterministic eval'
-    assert:
-      - type: contains
-        value: 'reverse'
-      - type: contains
-        value: 'python'
-        # Case insensitive
-        ignoreCase: true
+        value: "## 📅 Planned Activities"
 
   # ========================================
   # RUBRIC-BASED EVALUATIONS WITH SCORING
@@ -134,69 +76,48 @@ tests:
   # This lets you see per-dimension scores, set different pass bars for
   # critical vs. nice-to-have criteria, and weight what matters most.
 
-  - vars:
-      request: 'Explain the concept of recursion in programming'
-    description: 'Recursion explanation - rubric with per-dimension scoring'
+  - description: "Busy week: mix of closed/resolved and still-open items"
+    vars:
+      jira_data: file://fixtures/busy_week_fixture.json
     assert:
-      # Core definition — highest weight; must score at least 0.7
       - type: llm-rubric
-        value: The response clearly defines what recursion is in plain language a non-expert could understand
-        threshold: 0.7
-        metric: clarity
-        weight: 2
-
-      # Code example — important for a technical explanation
-      - type: llm-rubric
-        value: The response includes at least one working code example that demonstrates recursion
-        threshold: 0.7
-        metric: code-example
-        weight: 1.5
-
-      # Base/recursive case — critical for correctness; strict threshold
-      - type: llm-rubric
-        value: The response explicitly explains both the base case (stopping condition) and the recursive case
+        value: >
+          The Accomplished section lists items that are Closed or Resolved
+          (e.g. PROJ-110 through PROJ-122), and does NOT claim PROJ-101
+          (In Progress), PROJ-103 or PROJ-104 (Open) as accomplished.
         threshold: 0.8
-        metric: base-case-explained
+        metric: accomplished_accuracy
         weight: 2
-
-      # Risks — nice to have; lower threshold and weight
-      - type: llm-rubric
-        value: The response mentions stack overflow or call stack depth as a potential pitfall
-        threshold: 0.4
-        metric: mentions-risks
-        weight: 1
-
-  - vars:
-      request: 'What are the best practices for error handling in JavaScript?'
-    description: 'Error handling best practices - rubric with per-dimension scoring'
+      - type: javascript
+        value: "output.length < 2500"
+ 
+  - description: "Quiet week: only 4 items, all resolved - no padding"
+    vars:
+      jira_data: file://fixtures/quiet_week_fixture.json
     assert:
-      # try-catch — fundamental pattern; high weight
       - type: llm-rubric
-        value: The response covers try-catch-finally patterns and explains when to use each clause
-        threshold: 0.7
-        metric: try-catch-coverage
-        weight: 2
-
-      # async — essential in modern JS; moderate threshold
-      - type: llm-rubric
-        value: The response addresses error handling for async/await code
-        threshold: 0.6
-        metric: async-error-handling
-        weight: 1.5
-
-      # Custom errors — good practice; lower threshold (advanced topic)
-      - type: llm-rubric
-        value: The response discusses creating or using custom error types
-        threshold: 0.4
-        metric: custom-error-types
+        value: >
+          The summary accurately reflects that only a small number of items
+          (PROJ-201 through PROJ-204) were touched this week, without
+          inventing additional accomplishments or inflating the week to seem
+          more productive than it was.
+        threshold: 0.8
+        metric: no_padding
         weight: 1
-
-      # Actionability — must be practical, not just theory; high weight
+ 
+  - description: "Blocked week: must surface the blocked ticket and unassigned critical bugs"
+    vars:
+      jira_data: file://fixtures/blocked_week_fixture.json
+    assert:
       - type: llm-rubric
-        value: The response gives concrete, actionable guidance a developer can apply immediately
-        threshold: 0.7
-        metric: actionability
-        weight: 1.5
+        value: >
+          The summary explicitly calls out PROJ-374 as blocked (blocked by
+          a firmware incompatibility), and flags the unassigned critical
+          bugs PROJ-388 and PROJ-389 as open risks rather than silently
+          omitting them or listing them as accomplished.
+        threshold: 0.8
+        metric: risk_surfacing
+        weight: 2
 
   # ========================================
   # SCRIPT-BASED DETERMINISTIC EVALUATIONS
@@ -204,34 +125,34 @@ tests:
   # These evaluations call functions exported from eval-script.js directly.
   # Syntax: file://path/to/script.js:functionName
 
-  - vars:
-      request: 'Output a function to validate an email address'
-    description: 'Email validation - script-based eval'
-    assert:
-      - type: javascript
-        value: file://eval-script.js:hasCodeFormatting
-      - type: javascript
-        value: file://eval-script.js:explainsWhy
-      - type: javascript
-        value: file://eval-script.js:mentionsBestPractices
+  # - description: 'Email validation - script-based eval'
+  #   vars:
+  #     request: 'Output a function to validate an email address'
+  #   assert:
+  #     - type: javascript
+  #       value: file://eval-script.js:hasCodeFormatting
+  #     - type: javascript
+  #       value: file://eval-script.js:explainsWhy
+  #     - type: javascript
+  #       value: file://eval-script.js:mentionsBestPractices
 
-  - vars:
-      request: 'Explain the difference between == and === in JavaScript'
-    description: 'Equality operators - script-based eval'
-    assert:
-      - type: javascript
-        value: file://eval-script.js:hasCodeFormatting
-      - type: javascript
-        value: file://eval-script.js:explainsWhy
-      - type: javascript
-        value: file://eval-script.js:isConcise
+  # - description: 'Equality operators - script-based eval'
+  #   vars:
+  #     request: 'Explain the difference between == and === in JavaScript'
+  #   assert:
+  #     - type: javascript
+  #       value: file://eval-script.js:hasCodeFormatting
+  #     - type: javascript
+  #       value: file://eval-script.js:explainsWhy
+  #     - type: javascript
+  #       value: file://eval-script.js:isConcise
 
   # ========================================
   # You can Create Test Suites in separate files, using all the same features as the main config
   # Especially useful for large Suites. 
   # Keep in mind that the file path is relative to the main config file.
   # ========================================
-  - file://fileBased.testSuite.yaml
-  - file://matchSchema.testSuite.yaml
+  # - file://fileBased.testSuite.yaml
+  # - file://matchSchema.testSuite.yaml
 # Output configuration
 outputPath: results.html
