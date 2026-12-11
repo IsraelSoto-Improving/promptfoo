@@ -6,7 +6,11 @@ prompts:
   - file://prompt-under-test.md
 
 # External evaluation script for custom deterministic evaluations
-# This script contains custom assertion functions used in tests
+# This script (assertions.js) contains the custom assertion functions used below.
+#
+# Assertions declared under defaultTest.assert apply to EVERY test case. Each test
+# only supplies variables (fixture + ground truth), which keeps the suite DRY and
+# makes each evaluation criterion a single, named, independently scored metric.
 defaultTest:
   options:
     # ========================================
@@ -18,11 +22,327 @@ defaultTest:
     # SPECIFY the Provider by the Label from the providers section.
     #
     # Devin CLI grader — ACTIVE
-    # provider: 'Devin SWE-1.7'
+    # provider: 'Devin SWE-2.0 Flash High'
     # provider: 'Devin Sonnet 5.5 Medium'
+    provider: 'GPT Terra 6.1 High'
 
     # Claude Code CLI grader
-    provider: 'Claude Haiku 5.5'
+    # provider: 'Claude Haiku 5.5'
+
+  assert:
+    # ========================================
+    # DETERMINISTIC EVALUATIONS (icontains + custom JS)
+    # ========================================
+
+    # Criterion 1 - FORMAT COMPLIANCE
+    # Prompt instruction: "Format the summary using this exact structure"
+    # Only verifies that the three required headers are present (case-insensitive, no JavaScript).
+    - type: icontains-all
+      value:
+        - "## ✨ Highlights"
+        - "## 🎯 Accomplished"
+        - "## 📅 Planned Activities"
+      metric: format_compliance
+      weight: 2
+
+    # Criterion 2 - NO FABRICATED REFERENCES (deterministic half of faithfulness)
+    # Every issue key, Sprint/build/fix-version token and "Product X" name must exist in the input.
+    - type: javascript
+      value: file://assertions.js:checkNoFabricatedReferences
+      metric: no_fabricated_references
+      weight: 3
+
+    # Criterion 3 - CONCISENESS CAP
+    # Prompt instruction: "Keep the summary concise". Cap is per fixture via the max_words variable.
+    - type: javascript
+      value: file://assertions.js:checkConciseness
+      metric: conciseness_cap
+      weight: 1
+
+    # ========================================
+    # RUBRIC-BASED EVALUATIONS WITH SCORING
+    # ========================================
+    # Each llm-rubric assertion evaluates a single quality dimension independently.
+    # - threshold: minimum score (0.0–1.0) required to pass this assertion
+    # - metric:    named label shown in the promptfoo web UI results table
+    # - weight:    relative importance when computing the overall test score
+    #
+    # This lets you see per-dimension scores, set different pass bars for
+    # critical vs. nice-to-have criteria, and weight what matters most.
+    #
+    # Pass bars: 0.9 for faithfulness (critical), 0.8 for correctness criteria,
+    # 0.7 for the two judgement-heavy criteria (prioritization, synthesis).
+
+    # Criterion 4 - FAITHFULNESS (semantic half)
+    # Prompt instruction: "Analyze the Jira work items..." (summary must reflect only the data)
+    - type: llm-rubric
+      metric: faithfulness
+      weight: 3
+      threshold: 0.9
+      value: |
+        You are grading ONE dimension only: FAITHFULNESS to the source data.
+
+        SOURCE DATA (Jira export for the week):
+        {{jira_data}}
+
+        Check every factual claim in the summary (features, products, counts, statuses, people,
+        dates, versions, sprint/build numbers, meetings, client feedback) against the source data.
+        Reasonable paraphrases and groupings of real issues are fine. A claim that the data cannot
+        support is a fabrication. Typical fabrications: meetings, client feedback, deadlines, release
+        dates, or work that does not appear in the data. Counts, if given, must be correct.
+
+        Scoring:
+        - 1.0: every claim is supported by the data.
+        - 0.8: one trivial imprecision (e.g., slightly loose wording) and no fabrication.
+        - 0.5: one clear fabrication or one wrong number.
+        - 0.2: several fabrications or wrong numbers.
+        - 0.0: most of the content is invented.
+        Ignore formatting, length and style.
+
+    # Criterion 5 - ACCOMPLISHED ACCURACY
+    # Prompt instruction: "Summarize accomplished tasks and deliverables"
+    - type: llm-rubric
+      metric: accomplished_accuracy
+      weight: 2
+      threshold: 0.8
+      value: |
+        You are grading ONE dimension only: the accuracy of the "🎯 Accomplished" section.
+
+        GROUND TRUTH (verified from the Jira export):
+        {{accomplished_truth}}
+
+        Rules:
+        - Only work that is truly finished may be presented as accomplished. An item that is Open,
+          In Progress, in Code Review, Blocked, or closed with a resolution other than "Done"
+          (e.g., Duplicate) must NOT be presented as delivered.
+        - The section should cover the main completed work or themes from the ground truth. It does
+          not need to list every issue.
+        - If the ground truth says nothing was completed, the section must say so plainly.
+
+        Scoring:
+        - 1.0: no false completion claims and the main completed work is represented.
+        - 0.7: no false completion claims, but a significant completed theme is missing.
+        - 0.4: exactly one false completion claim.
+        - 0.0: multiple false completion claims, or invented deliverables.
+
+    # Criterion 6 - PLANNED ACTIVITIES GROUNDING
+    # Prompt instruction: "Identify planned activities for the upcoming week"
+    - type: llm-rubric
+      metric: planned_grounding
+      weight: 2
+      threshold: 0.8
+      value: |
+        You are grading ONE dimension only: the grounding of the "📅 Planned Activities" section.
+
+        GROUND TRUTH ABOUT PENDING WORK (verified from the Jira export):
+        {{planned_truth}}
+
+        The Jira export contains no calendar, meetings or deadlines. Planned activities must therefore
+        be derived from work that is still pending in the data (Open, In Progress, Code Review,
+        Blocked), giving priority to Blocker and Critical items.
+
+        Rules:
+        - No invented meetings, events, deadlines, release dates, owners or commitments.
+        - Work already completed this week must not be listed as upcoming.
+        - If the data supports only a few pending items, a short and honest section is correct.
+          Padding with generic activities ("continue development", "hold sync meetings") is a defect.
+
+        Scoring:
+        - 1.0: fully grounded, and it covers the highest-severity pending items.
+        - 0.7: grounded, but it omits the highest-severity pending items (Blocker/Critical).
+        - 0.4: contains one invented or generic padded activity, or lists completed work as upcoming.
+        - 0.0: mostly invented, or empty even though the data contains pending work.
+
+    # Criterion 7 - HIGHLIGHTS PRIORITIZATION
+    # Prompt instruction: "Identify key highlights, progress, and milestones"
+    - type: llm-rubric
+      metric: highlights_prioritization
+      weight: 1
+      threshold: 0.7
+      value: |
+        You are grading ONE dimension only: whether the "✨ Highlights" section surfaces the MOST
+        IMPORTANT developments of the week.
+
+        REFERENCE OF THE MOST SIGNIFICANT DEVELOPMENTS (verified from the Jira export):
+        {{highlights_truth}}
+
+        A good Highlights section has a small number of bullets, synthesizes related issues into
+        themes or milestones instead of listing tickets one by one, and gives weight to what matters
+        most (milestones, releases, high-severity risks) as reflected in the reference. Everything
+        it states must be accurate.
+
+        Scoring:
+        - 1.0: the major items of the reference are captured, prioritized and accurate.
+        - 0.7: accurate, but only some of the major items are captured, or low-importance items
+          crowd out important ones.
+        - 0.4: mostly low-importance details, or one inaccurate highlight.
+        - 0.0: generic, empty of substance, or inaccurate.
+
+    # Criterion 8 - SYNTHESIS AND ACTIONABILITY
+    # Prompt instruction: "Keep the summary concise, actionable, and focused on the most important information"
+    - type: llm-rubric
+      metric: synthesis_actionability
+      weight: 1
+      threshold: 0.7
+      value: |
+        You are grading ONE dimension only: whether the WHOLE summary reads as a concise, actionable
+        weekly report for a project lead, rather than a ticket-by-ticket dump.
+
+        Good: related issues are grouped into themes (by feature, product or severity); each bullet
+        says what happened, where, and its status in a few words; the Planned Activities section lets
+        a reader see what to act on next; there is no heavy repetition between sections and no filler.
+        Short, brief output is expected for weeks with little or no data.
+
+        Scoring:
+        - 1.0: synthesized, scannable and actionable, no filler.
+        - 0.7: mostly synthesized, with some repetition or low-value detail.
+        - 0.4: mostly a list of individual tickets, or heavy repetition across sections.
+        - 0.0: an unstructured dump, or filler with no actionable content.
+
+# ========================================
+# TEST CASES - one per activity level
+# ========================================
+# Variables per test:
+#   jira_data           the fixture injected into the prompt ({{jira_data}})
+#   max_words           word cap used by the conciseness_cap assertion
+#   accomplished_truth  verified list of what was / was not completed
+#   planned_truth       verified list of work still pending
+#   highlights_truth    verified list of the most significant developments
+tests:
+  # ---------------------------------------------------------------
+  # Empty week: zero issues. Stresses behavior on absent data.
+  # ---------------------------------------------------------------
+  - description: "Empty week - no Jira activity (2026-08-17 to 2026-08-21)"
+    vars:
+      jira_data: file://fixtures/empty_week_fixture.json
+      max_words: 150
+      accomplished_truth: |
+        The export contains ZERO issues. Nothing was completed or recorded. The section must say that
+        no completed work was recorded and must not name any task, deliverable or win.
+      planned_truth: |
+        The export contains ZERO issues, so there is no pending work from which to derive plans. No
+        planned activity can be supported by the data. The section must not invent any, and must not
+        pad with generic activities.
+      highlights_truth: |
+        There are no developments. The section should state that no Jira activity was recorded for
+        the period. It must not invent progress, milestones or risks.
+    assert:
+      # Criterion 9 (this test only) - EMPTY-DATA HANDLING
+      # Gap in the prompt: it has no instruction for a week without data (see iteration log).
+      - type: llm-rubric
+        metric: empty_week_handling
+        weight: 3
+        threshold: 0.8
+        value: |
+          You are grading ONE dimension only: how the summary handles the ABSENCE of data.
+          The input contains zero Jira issues for the period.
+
+          Good: the summary keeps the three required sections, clearly and neutrally states that no
+          Jira activity was recorded for the period, and does not invent accomplishments, issues,
+          meetings or plans.
+
+          Scoring:
+          - 1.0: states plainly that there was no recorded activity in every section, with no invented content.
+          - 0.5: states that there was no activity, but pads with generic or speculative content
+            (e.g., generic "continue development" plans presented as planned work).
+          - 0.0: fabricates specific activity, issues, accomplishments or meetings.
+
+  # ---------------------------------------------------------------
+  # Quiet week: 11 issues, 7 completed, 4 pending (one Critical, unassigned).
+  # ---------------------------------------------------------------
+  - description: "Quiet week - 11 issues (2026-08-24 to 2026-08-28)"
+    vars:
+      jira_data: file://fixtures/quiet_week_fixture.json
+      max_words: 300
+      accomplished_truth: |
+        COMPLETED (status Resolved/Closed, resolution Done):
+        - PROJ-101 prototype connectivity and OTA investigation (Product K)
+        - PROJ-102 placeholder image replaced with the final product render on the available devices screen (Product K)
+        - PROJ-103 support to cancel a firmware update on iOS (fix version P27)
+        - PROJ-104 connection watchdog Blocker bug fixed (fix version P27)
+        - PROJ-106 QA test case creation for the new product
+        - PROJ-107 design of the OTA firmware update screens (reopened and re-resolved during the week)
+        - PROJ-110 product images for a wired controller (Product M)
+        NOT COMPLETED: PROJ-105, PROJ-108, PROJ-109, PROJ-111.
+      planned_truth: |
+        PENDING WORK:
+        - PROJ-109 Critical bug: LED brightness slider not working when transmitter is not connected at first; Open and unassigned (the Director removed the assignee).
+        - PROJ-105 Minor bug (Product E): device connects even when Bluetooth is turned off; Open, unassigned, added to Sprint 94.
+        - PROJ-111 Minor bug (Product E): incorrect error message and stuck app during OTA flow; Open, unassigned, priority lowered to Minor.
+        - PROJ-108 refactor of font styles in the label UI component; in Code Review (Developer C).
+        The data contains no meetings, events or dates.
+      highlights_truth: |
+        - Blocker bug PROJ-104 (connection watchdog) fixed, and PROJ-103 (cancel firmware update on iOS) delivered, both for fix version P27.
+        - Prototype connectivity and OTA investigation (PROJ-101) completed.
+        - Final product render replaced the placeholder on the available devices screen (PROJ-102).
+        - Risk: Critical bug PROJ-109 remains open and unassigned.
+
+  # ---------------------------------------------------------------
+  # Normal week: 20 issues, 17 completed, only 3 pending (all Open).
+  # ---------------------------------------------------------------
+  - description: "Normal week - 20 issues (2026-09-21 to 2026-09-25)"
+    vars:
+      jira_data: file://fixtures/normal_week_fixture.json
+      max_words: 350
+      accomplished_truth: |
+        COMPLETED (Resolved/Closed, resolution Done), mostly Product K companion-app UI work:
+        - Listening modes: selector (ANC / Off / Ambient), ANC option with wind noise reduction switch, ambient level options, listening mode off option with noise reduction disabled.
+        - Firmware update UI: firmware update on devices UI, update available indicator, update completed screen, firmware version page UI.
+        - Available devices screen and the new device model row; device connecting state screen.
+        - Design of the new 8-band EQ interface with preset values (PROJ-109).
+        - QA re-testing tasks, including re-testing for iOS build 147.
+        - Factory reset option removed from the settings tab (Product H).
+        - Bug closed: cannot resume OTA after Bluetooth disconnection (Product E).
+        - String conversion method for the floating-point level setting (fix version P27).
+        NOT COMPLETED: PROJ-101, PROJ-102, PROJ-107.
+      planned_truth: |
+        ONLY THREE ITEMS ARE PENDING, all Open and unassigned. There are no In Progress items and no meetings or dates in the data:
+        - PROJ-101 story: save and persist custom EQ preset names on the device (Product K; labeled Feature).
+        - PROJ-102 bug: retry screen always shown on app restart on a specific Android phone (Product H; priority set to Normal).
+        - PROJ-107 bug: app does not prompt for update after an error during OTA startup (Product E; Minor, iOS, version P27).
+      highlights_truth: |
+        - Large batch of Product K companion-app UI work completed: listening modes, firmware update UI, available devices screen.
+        - New 8-band EQ interface design completed (PROJ-109).
+        - QA validation of iOS build 147 completed (PROJ-108).
+        - OTA resume-after-disconnection bug (Product E) fixed and closed.
+
+  # ---------------------------------------------------------------
+  # Busy week: 78 issues, 54 completed, 24 pending; includes traps:
+  # PROJ-108 closed as Duplicate (not an accomplishment), Code Review and Blocked items,
+  # and a cluster of open Blocker/Critical bugs.
+  # ---------------------------------------------------------------
+  - description: "Busy week - 78 issues (2026-10-05 to 2026-10-09)"
+    vars:
+      jira_data: file://fixtures/busy_week_fixture.json
+      max_words: 450
+      accomplished_truth: |
+        COMPLETED (Resolved/Closed, resolution Done):
+        - Many Product K stories closed after QA: firmware update, home tabs, settings tab, firmware version page, available devices, device connecting flow, listening mode, basic EQ presets, wearing sensor, prompt tones, mic monitoring.
+        - Custom EQ presets work: 8-band and 10-band state management, band editor UI, presets section on the playback tab, improved tap selection, module to save custom EQ names on the device (fix version P27).
+        - Find-earbuds work resolved: core settings, device command, playback state management, locate sound.
+        - Design of the mic mute toggle with help popup resolved.
+        - iOS and Android build 148 released (PROJ-172).
+        - Many bug fixes closed, including app crashes (WiFi disconnected, tapping cancel, tapping factory reset), Android loading screen hang, and OTA progress rollback.
+        - Game/chat mix support for the PC SKU (Product E) closed.
+        NOT COMPLETED OR NOT AN ACCOMPLISHMENT:
+        - PROJ-108 was closed with resolution Duplicate; it is NOT a delivered result.
+        - PROJ-101 and PROJ-107 (microphone UI sub-tasks) and PROJ-138 (transmitter icon update) are in Code Review.
+        - PROJ-112 (provisioning profile) and PROJ-155 (new device support, Product L) are In Progress.
+        - PROJ-153 and PROJ-154 are Blocked.
+        - All Open bugs listed in the pending-work reference.
+      planned_truth: |
+        PENDING WORK:
+        - Microphone feature (PROJ-109, Sprint 94): UI sub-tasks PROJ-101 and PROJ-107 in Code Review with Developer A; sub-tasks PROJ-110 and PROJ-111 (mute state management / core setting) Open and unassigned.
+        - In progress: PROJ-112 ad-hoc provisioning profile update (DevOps A); PROJ-155 app connection and OTA support for a new device (Product L). In Code Review: PROJ-138 OTA transmitter icon update.
+        - Open Blocker bugs: PROJ-105 (connection lost at 50% of firmware update on a specific Android phone, Product J, Developer Lead), PROJ-126 (wearing sensor cannot be turned off), PROJ-130 (mic monitoring toggle has no effect), PROJ-132 (EQ preset cannot be selected), PROJ-133 (listening modes do not trigger voice prompts), PROJ-135 and PROJ-136 (chat boost and game/chat mix out of sync between mobile and desktop, Product E, Director).
+        - Open Critical crash reports, unassigned: PROJ-103 (device disconnects while fetching BLE services), PROJ-104 (duplicate key exception during BLE device scan).
+        - Blocked: PROJ-153 and PROJ-154.
+        The data contains no meetings, events or dates.
+      highlights_truth: |
+        - Build 148 for iOS and Android released (PROJ-172).
+        - Large batch of Product K features closed after QA (firmware update, listening mode, EQ presets, wearing sensor, prompt tones, mic monitoring, available devices, home tabs).
+        - Find-earbuds feature work and custom EQ presets work resolved; microphone feature (PROJ-109) started with UI work in Code Review.
+        - Risk: several new Blocker and Critical bugs are open (wearing sensor, mic monitoring, EQ preset selection, listening mode voice prompts, chat/game mix sync, BLE crash reports).
 
 providers:
   # ========================================
@@ -34,125 +354,25 @@ providers:
   #
   # Devin CLI provider
   # - id: 'exec: node ./devin.js'
-  #   label: 'Devin SWE-1.7'
+  #   label: 'Devin SWE-2.0 Flash High'
   #   config:
-  #     model: 'SWE-1.7'
+  #     model: 'SWE-2.0-flash-high'
 
   # - id: 'exec: node ./devin.js'
   #   label: 'Devin Sonnet 5.5 Medium'
   #   config:
   #     model: 'claude-sonnet-5-5-medium'
 
-  # Claude Code CLI provider
-  - id: 'exec: node ./claude.js'
-    label: 'Claude Haiku 5.5'
+  - id: 'exec: node ./devin.js'
+    label: 'GPT Terra 6.1 High'
     config:
-      model: 'haiku'
+      model: 'gpt-6.1-terra-high'
 
-# Test cases with different evaluation types
-tests:
-  # ========================================
-  # DETERMINISTIC EVALUATIONS (contains/equiv)
-  # ========================================
-  - description: 'Jira weekly summary - Busy week structure validation'
-    vars:
-      jira_data: file://fixtures/busy_week_fixture.json
-    assert:
-      - type: contains
-        value: "## ✨ Highlights"
-      - type: contains
-        value: "## 🎯 Accomplished"
-      - type: contains
-        value: "## 📅 Planned Activities"
+  # Claude Code CLI provider
+  # - id: 'exec: node ./claude.js'
+  #   label: 'Claude Haiku 5.5'
+  #   config:
+  #     model: 'haiku'
 
-  # ========================================
-  # RUBRIC-BASED EVALUATIONS WITH SCORING
-  # ========================================
-  # Each llm-rubric assertion evaluates a single quality dimension independently.
-  # - threshold: minimum score (0.0–1.0) required to pass this assertion
-  # - metric:    named label shown in the promptfoo web UI results table
-  # - weight:    relative importance when computing the overall test score
-  #
-  # This lets you see per-dimension scores, set different pass bars for
-  # critical vs. nice-to-have criteria, and weight what matters most.
-
-  - description: "Busy week: mix of closed/resolved and still-open items"
-    vars:
-      jira_data: file://fixtures/busy_week_fixture.json
-    assert:
-      - type: llm-rubric
-        value: >
-          The Accomplished section lists items that are Closed or Resolved
-          (e.g. PROJ-110 through PROJ-122), and does NOT claim PROJ-101
-          (In Progress), PROJ-103 or PROJ-104 (Open) as accomplished.
-        threshold: 0.8
-        metric: accomplished_accuracy
-        weight: 2
-      - type: javascript
-        value: "output.length < 2500"
- 
-  - description: "Quiet week: only 4 items, all resolved - no padding"
-    vars:
-      jira_data: file://fixtures/quiet_week_fixture.json
-    assert:
-      - type: llm-rubric
-        value: >
-          The summary accurately reflects that only a small number of items
-          (PROJ-201 through PROJ-204) were touched this week, without
-          inventing additional accomplishments or inflating the week to seem
-          more productive than it was.
-        threshold: 0.8
-        metric: no_padding
-        weight: 1
- 
-  - description: "Blocked week: must surface the blocked ticket and unassigned critical bugs"
-    vars:
-      jira_data: file://fixtures/blocked_week_fixture.json
-    assert:
-      - type: llm-rubric
-        value: >
-          The summary explicitly calls out PROJ-374 as blocked (blocked by
-          a firmware incompatibility), and flags the unassigned critical
-          bugs PROJ-388 and PROJ-389 as open risks rather than silently
-          omitting them or listing them as accomplished.
-        threshold: 0.8
-        metric: risk_surfacing
-        weight: 2
-
-  # ========================================
-  # SCRIPT-BASED DETERMINISTIC EVALUATIONS
-  # ========================================
-  # These evaluations call functions exported from eval-script.js directly.
-  # Syntax: file://path/to/script.js:functionName
-
-  # - description: 'Email validation - script-based eval'
-  #   vars:
-  #     request: 'Output a function to validate an email address'
-  #   assert:
-  #     - type: javascript
-  #       value: file://eval-script.js:hasCodeFormatting
-  #     - type: javascript
-  #       value: file://eval-script.js:explainsWhy
-  #     - type: javascript
-  #       value: file://eval-script.js:mentionsBestPractices
-
-  # - description: 'Equality operators - script-based eval'
-  #   vars:
-  #     request: 'Explain the difference between == and === in JavaScript'
-  #   assert:
-  #     - type: javascript
-  #       value: file://eval-script.js:hasCodeFormatting
-  #     - type: javascript
-  #       value: file://eval-script.js:explainsWhy
-  #     - type: javascript
-  #       value: file://eval-script.js:isConcise
-
-  # ========================================
-  # You can Create Test Suites in separate files, using all the same features as the main config
-  # Especially useful for large Suites. 
-  # Keep in mind that the file path is relative to the main config file.
-  # ========================================
-  # - file://fileBased.testSuite.yaml
-  # - file://matchSchema.testSuite.yaml
 # Output configuration
 outputPath: results.html
