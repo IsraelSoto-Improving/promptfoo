@@ -58,14 +58,14 @@ Each prompt instruction should serve at least one criterion, and each criterion 
 ## How to run
 
 ```bash
-npx promptfoo@latest eval -c promptfooconfig.yaml
+npx promptfoo@latest eval -c promptfooconfig.yaml --repeat 3
 npx promptfoo@latest view
 ```
 
 - The model under test and the grader are configured in `promptfooconfig.yaml` (`providers` and `defaultTest.options.provider`). Both are mid-tier or lower models; no frontier model is required.
-- LLM output is non-deterministic. Use `--repeat 3` to compare iterations on stable numbers.
+- LLM output is non-deterministic, so every run in the log (baseline and later iterations) uses `--repeat 3`. Scores are reported as the mean of the 3 runs, plus how many runs met each pass bar.
 - Results are written to `results.html`.
 
 ## Scoring
 
-A test case passes when every assertion meets its pass bar. The overall score of a test is the weighted average of its assertion scores. The target for a well-performing prompt is a 95%+ pass rate across the suite.
+A test run passes when every assertion meets its pass bar; with `--repeat 3` each test case produces 3 runs. The overall score of a test is the weighted average of its assertion scores. The target for a well-performing prompt is a 95%+ pass rate across the suite.
