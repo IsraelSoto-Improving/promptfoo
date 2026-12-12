@@ -5,6 +5,7 @@
   },
   "scripts": {
     "test": "promptfoo eval --output results.html --output results.json --no-cache --config ",
+    "test:repeat-3": "promptfoo eval --output results.html --output results.json --repeat 3 --no-cache --config",
     "test:verbose": "promptfoo eval --no-cache --verbose --config $1 > test.log",
     "view": "promptfoo view"
   }
