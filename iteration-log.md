@@ -1,11 +1,11 @@
 # Iteration Log – Weekly Jira Summary
 
 Chronological record of prompt evolution using Evaluation-Driven Development (Red → Green → Refactor).
-Each entry records: baseline scores, hypothesis, change made, measured results and reasoning.
+The **Baseline** is the first measurement of the unmodified prompt; it is not an iteration. Each iteration then records: baseline scores, hypothesis, change made, measured results and reasoning.
 
 ---
 
-## Iteration 1 – Baseline (Red)
+## Baseline (Red)
 
 **Date:** 2026-12-11
 **Prompt version:** v1 (`prompt-under-test.md`, unchanged)
@@ -68,12 +68,12 @@ Cause visible in the outputs: the model moves the most important completed items
 None (baseline).
 
 ### Measured results
-See the baseline table above. This iteration is Red: 10 of 12 test runs fail, and 10 of the 12 failed assertions belong to one criterion.
+See the Baseline table above. It is Red: 10 of 12 test runs fail, and 10 of the 12 failed assertions belong to one criterion.
 
 ### Reasoning and next step
 - Four of the five predicted weaknesses did not appear, so the baseline prompt is strong on faithfulness, empty data and length.
 - The one consistent defect is in Accomplished: it leaves out work already shown in Highlights and, occasionally, includes work that is still open.
-- Next step (pending decision): choose a single hypothesis for Iteration 2 and make one minimal change, then re-run with `--repeat 3` and compare against the table above.
+- Next step (pending decision): choose a single hypothesis for Iteration 1 and make one minimal change, then re-run with `--repeat 3` and compare against the table above.
 
 ---
 
@@ -85,7 +85,7 @@ See the baseline table above. This iteration is Red: 10 of 12 test runs fail, an
 **Prompt version:**
 **Evaluation suite version:**
 
-### Baseline scores (from the previous iteration)
+### Baseline scores (from the previous iteration, or from the Baseline for Iteration 1)
 ### Hypothesis
 ### Change made (exact diff of the prompt)
 ### Measured results (same table, plus delta)
