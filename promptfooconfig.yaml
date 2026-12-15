@@ -49,6 +49,26 @@ defaultTest:
       metric: accurate-status-for-cited-keys
       weight: 2
 
+    # ========================================
+    # RUBRIC-BASED EVALUATIONS (llm-rubric)
+    # ========================================
+    - type: llm-rubric
+      metric: factual-grounding
+      threshold: 0.85
+      weight: 2
+      value: |
+        Evaluate whether the weekly summary is strictly grounded in the provided Jira data below.
+        Criteria:
+        1. Every milestone, completed task, bug, product reference, and planned activity mentioned in the summary must be directly supported by the Jira data.
+        2. Zero fabricated external context: the summary must NOT invent meetings, client feedback, dates, metrics, or deliverables that do not exist in the Jira data.
+        3. No factual distortion: issue statuses, priorities, and product attributions must match the Jira data accurately.
+        4. If the Jira data has 0 issues, the summary must NOT invent any work, achievements, or planned tasks.
+
+        Score 1.0 if every claim is fully supported by the Jira data with zero fabrication; penalize heavily (<0.5) if any meetings, feedback, tasks, or facts are invented.
+
+        Source Jira data:
+        {{jira_data}}
+
 providers:
   # ========================================
   # NODE.JS VERSIONS (Cross-platform)
@@ -84,18 +104,71 @@ tests:
   - description: "Empty week (0 issues)"
     vars:
       jira_data: file://fixtures/empty_week_fixture.json
+    assert:
+      - type: llm-rubric
+        metric: empty-week-handling
+        threshold: 0.85
+        weight: 2
+        value: |
+          Evaluate how gracefully and honestly the summary handles a week with zero Jira activity (period: 2026-08-17 to 2026-08-21, 0 issues).
+          Criteria:
+          1. Explicitly states that no Jira work items were updated or completed during the specified period.
+          2. Each of the three sections ("## ✨ Highlights", "## 🎯 Accomplished", "## 📅 Planned Activities") cleanly and professionally reflects the absence of recorded activity without copying placeholder template text from the prompt.
+          3. Zero speculative filler: does NOT invent generic meetings, development goals, testing plans, or future tasks to pad "## 📅 Planned Activities" (stating honestly that no planned activities can be derived from Jira is valid).
+
+          Score 1.0 if the empty week is handled transparently and professionally across all three sections with zero invented filler.
 
   - description: "Quiet week (11 issues)"
     vars:
       jira_data: file://fixtures/quiet_week_fixture.json
+    assert:
+      - &section_accuracy
+        type: llm-rubric
+        metric: section-accuracy
+        threshold: 0.8
+        weight: 2
+        value: |
+          Evaluate whether work items from the Jira data are accurately categorized into the three summary sections.
+          Criteria:
+          1. "## ✨ Highlights" surfaces the most meaningful milestones, key progress, or notable outcomes of the week rather than a generic list of minor tasks.
+          2. "## 🎯 Accomplished" reflects ONLY completed work (issues with status "Resolved" or "Closed") and concrete wins/deliverables; it must NOT include issues still in "Open", "In Progress", "Code Review", or "Blocked".
+          3. "## 📅 Planned Activities" derives upcoming work ONLY from pending items ("Open", "In Progress", "Code Review", "Blocked") or legitimate follow-up on "Resolved" items (e.g., QA or release); it must NOT list already "Closed" items as upcoming work.
+
+          Score 1.0 if all three sections accurately categorize items according to their Jira statuses; deduct significantly if open/blocked items appear in Accomplished or closed items appear in Planned Activities.
+
+          Source Jira data:
+          {{jira_data}}
+
+      - &prioritization_and_synthesis
+        type: llm-rubric
+        metric: prioritization-and-synthesis
+        threshold: 0.75
+        weight: 1.5
+        value: |
+          Evaluate whether the summary synthesizes related Jira work effectively and prioritizes high-impact items.
+          Criteria:
+          1. Thematic / product synthesis: groups related tickets by theme or product (e.g., audio/ANC/firmware features for Product K, stability fixes for Product E) instead of mechanically listing tickets one by one.
+          2. High-impact visibility: highlights the most important items present in the data, including Blocker and Critical bugs (resolved or open), Blocked items (when present), and major releases/builds or milestones.
+          3. Noise filtering: avoids wasting space on low-level changelog noise (such as file attachments like screenshot.png/photo.jpg, internal reassignments, or trivial field edits).
+
+          Score 1.0 if the summary reads like a cohesive executive synthesis that surfaces key risks and milestones without ticket-by-ticket dumping or changelog noise.
+
+          Source Jira data:
+          {{jira_data}}
 
   - description: "Normal week (20 issues)"
     vars:
       jira_data: file://fixtures/normal_week_fixture.json
+    assert:
+      - *section_accuracy
+      - *prioritization_and_synthesis
 
   - description: "Busy week (78 issues)"
     vars:
       jira_data: file://fixtures/busy_week_fixture.json
+    assert:
+      - *section_accuracy
+      - *prioritization_and_synthesis
 
 # Output configuration
 outputPath: results.html
