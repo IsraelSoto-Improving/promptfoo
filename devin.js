@@ -9,6 +9,15 @@
 // Provider: Passes prompt directly to Devin CLI
 
 const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+// Keep eval sessions out of Devin Desktop: store them in a separate sessions DB.
+// To delete every eval session at once, remove ~/stage-3.
+const SESSIONS_DIR = path.join(os.homedir(), 'stage-3');
+fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+const childEnv = { ...process.env, DEVIN_SESSIONS_DIR: SESSIONS_DIR };
 
 const prompt = process.argv[2];
 const options = process.argv[3];
@@ -62,9 +71,10 @@ if (isGraderMode) {
   // Combine system and user into one prompt (Devin has no --system-prompt)
   const fullPrompt = `${systemMsg}\n\n${userMsg}`;
 
-  const result = spawnSync('devin', ['-p', '--model', model, '--', fullPrompt], {
+  const result = spawnSync('devin', ['-p', '--respect-workspace-trust', 'false', '--model', model, '--', fullPrompt], {
     encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe']
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: childEnv
   });
 
   if (result.error) {
@@ -89,9 +99,10 @@ if (isGraderMode) {
 } else {
   // ===== PROVIDER MODE =====
   // Call devin cli with single-turn mode and specified model
-  const result = spawnSync('devin', ['-p', '--permission-mode', 'auto', '--model', model, '--', prompt], {
+  const result = spawnSync('devin', ['-p', '--respect-workspace-trust', 'false', '--permission-mode', 'auto', '--model', model, '--', prompt], {
     encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe']
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: childEnv
   });
 
   if (result.error) {
