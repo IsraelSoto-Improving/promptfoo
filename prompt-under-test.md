@@ -24,7 +24,7 @@ Format the summary using this exact structure:
 
 ## 🎯 Accomplished
 
-* Summary of the main completed tasks or deliverables (Resolved or Closed with resolution Done), even if already mentioned in Highlights. Do not include work that is still open, in progress, or in code review
+* Summary of the main completed tasks or deliverables (Resolved or Closed with resolution Done), including released builds and delivered milestones, even if already mentioned in Highlights. Do not include work that is still open, in progress, or in code review
 * Mention any wins or positive moments (resolved issues, successful meetings, client feedback)
 
 ## 📅 Planned Activities
