@@ -143,10 +143,84 @@ Hypothesis: **partially confirmed.**
 
 Decision: keep v2. It removes the most serious failure (false completion claims) and lifts the assertion pass rate from 87.9% to 96.0%. The remaining problems are smaller and different: the Busy release omission, the repetition between sections and the "continue" imprecision.
 
-Candidate hypotheses for Iteration 2 (pending decision, one per iteration):
+Candidate hypotheses after Iteration 1 (Iteration 2 tested #1):
 1. Busy omission: state in the Accomplished line that released builds and delivered milestones belong there too.
 2. Repetition: limit Highlights to 2–3 items and require Accomplished to add detail rather than restate them.
 3. "Continue" imprecision: require next steps to use verbs that match the issue status (open and unassigned work is "assign" or "start", not "continue").
+
+---
+
+## Iteration 2 – Name released builds and milestones in Accomplished (Green attempt)
+
+**Date:** 2026-12-14
+**Prompt version:** v3 (`prompt-under-test.md`, one phrase added to the v2 line)
+**Evaluation suite version:** v1 (unchanged)
+**Model under test / grader:** GPT Terra 6.1 High (same model for both roles)
+
+### Baseline scores (from Iteration 1)
+`accomplished_accuracy` on Busy: 0.80 (1/3). In 2 of the 3 runs the iOS and Android build 148 release appears in Highlights and is missing from Accomplished. Quiet and Normal are at 1.00 (3/3). The other Iteration 1 scores are in the comparison table below.
+
+### Hypothesis
+The v2 line asks for "the main completed tasks or deliverables (Resolved or Closed with resolution Done)" but does not say that a release counts as one, so the model treats the build 148 release as a highlight only. If the line names released builds and delivered milestones, `accomplished_accuracy` on Busy rises to 0.80 or more in 3 of 3 runs, and Quiet and Normal stay at 1.00.
+
+### Change made
+One phrase added to the line from Iteration 1:
+
+```diff
+-* Summary of the main completed tasks or deliverables (Resolved or Closed with resolution Done), even if already mentioned in Highlights. Do not include work that is still open, in progress, or in code review
++* Summary of the main completed tasks or deliverables (Resolved or Closed with resolution Done), including released builds and delivered milestones, even if already mentioned in Highlights. Do not include work that is still open, in progress, or in code review
+```
+
+### Success criteria
+- `accomplished_accuracy` ≥ 0.80 in 3 of 3 runs on Busy, and no drop on Quiet and Normal.
+- No regression in the other metrics. Special attention to `synthesis_actionability` and `highlights_prioritization`, because this line again asks Accomplished to repeat Highlights content.
+
+### Measured results
+**Run:** `eval-rgP-2026-12-14T23:56:45`, `--repeat 3` (12 results). The results file confirms that the v3 phrase was in the prompt that was sent.
+
+Mean score of the 3 runs per cell, runs that met the pass bar in parentheses, and the change against Iteration 1 in brackets. Cells that did not pass in every run are in bold.
+
+| Metric | Pass bar | Empty | Quiet | Normal | Busy |
+|---|---|---|---|---|---|
+| format_compliance | all 3 headers | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] |
+| no_fabricated_references | 0 unknown refs | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] |
+| conciseness_cap | ≤ max_words | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] |
+| faithfulness | ≥ 0.9 | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] | **0.93 (2/3)** [0] |
+| accomplished_accuracy | ≥ 0.8 | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] | **0.90 (2/3)** [+0.10] |
+| planned_grounding | ≥ 0.8 | 1.00 (3/3) [0] | 1.00 (3/3) [0] | 1.00 (3/3) [0] | **0.80 (2/3)** [−0.20] |
+| highlights_prioritization | ≥ 0.7 | 1.00 (3/3) [0] | 0.70 (3/3) [0] | 0.70 (3/3) [−0.30] | 0.70 (3/3) [0] |
+| synthesis_actionability | ≥ 0.7 | 0.90 (3/3) [−0.10] | 0.70 (3/3) [+0.10] | 0.70 (3/3) [0] | 0.70 (3/3) [0] |
+| empty_week_handling | ≥ 0.8 | 1.00 (3/3) [0] | – | – | – |
+| **Weighted test score (mean)** | | **0.994** [−0.006] | **0.960** [+0.007] | **0.960** [−0.020] | **0.907** [−0.013] |
+| **Test runs that passed** | | 3/3 [0] | 3/3 [+1] | 3/3 [0] | 1/3 [0] |
+
+| Summary | Iteration 1 | Iteration 2 |
+|---|---|---|
+| Test runs that passed | 9 of 12 (75.0%) | 10 of 12 (83.3%) |
+| Assertions that passed | 95 of 99 (96.0%) | 96 of 99 (97.0%) |
+| Failed assertions | `accomplished_accuracy` 2, `synthesis_actionability` 1, `faithfulness` 1 | `accomplished_accuracy` 1, `planned_grounding` 1, `faithfulness` 1 |
+| Output length (words) | 38–42 / 130–149 / 160–176 / 252–295 | 38–42 / 120–129 / 124–141 / 232–262 |
+
+Success criteria:
+- `accomplished_accuracy` ≥ 0.80 in 3 of 3 runs on Busy: **not met** (2 of 3 runs; the third scored 0.70). Quiet and Normal stayed at 1.00 in 6 of 6 runs.
+- No regression in the other metrics: **one failing run that is new**, on `planned_grounding` (Busy, 0.40 in one run). `highlights_prioritization` on Normal fell from 1.00 to 0.70 but still passes its bar in 3 of 3 runs.
+
+### Reasoning
+Hypothesis: **partially confirmed.**
+
+- **What worked.** The release now appears in Accomplished in 2 of the 3 Busy runs ("Released build 148 and completed build 147 QA testing"), up from 1 of 3. The mute design, also omitted before, appears in the same 2 runs. The Accomplished omission rate on Busy fell from 2 of 3 to 1 of 3. Quiet and Normal did not move.
+- **What did not.** One Busy run (the third) still leaves build 148 and the mute design out of Accomplished and keeps the release only in Highlights, so `accomplished_accuracy` is 0.70 in that run. Naming the item type reduced the omission but did not remove it. With 3 runs per cell, a change from 1 of 3 to 2 of 3 passing is small enough to be noise, so this iteration does not prove that the phrase is what helped.
+- **Cost, again visible, but smaller.** Output is shorter than in Iteration 1 (Normal 160–176 → 124–141 words; Busy 252–295 → 232–262), so the added phrase did not increase length. The repetition between sections is still what the grader reports: `synthesis_actionability` is 0.70 on Quiet, Normal and Busy because "the report repeats the watchdog fix, firmware cancellation and label refactor across sections". The Quiet run that scored 0.40 in Iteration 1 did not recur (0.70 in 3 of 3), but nothing in the prompt addresses it, so this is probably variance.
+- **New failure, probably not caused by the change.** `planned_grounding` on Busy has one run at 0.40: the grader says "investigating Bluetooth deactivation and reconnection issues is not supported by the supplied pending-work data". The fixture does contain an issue titled "App gets stuck when Bluetooth is deactivated", so the grader's verdict is debatable. I did not check that issue's status in this iteration. The change touches Accomplished only, and the Planned Activities section was not edited. This failure is recorded as grader or model variance until it repeats.
+- **Unchanged.** `faithfulness` on Busy has one run at 0.80 for the same imprecision: the word "continue" implies that two open, unassigned mute tasks are already underway. It is in 1 of 3 Busy runs in each of the Baseline, Iteration 1 and Iteration 2. All three Iteration 2 Busy outputs use "continue" in Planned Activities, and the grader flagged it in one, which shows that the grader is not consistent on this item either.
+- **`highlights_prioritization` is borderline.** It scores exactly 0.70 in 9 of the 9 runs on Quiet, Normal and Busy. The reasons are always the same: Highlights omit a completed item that appears only in Accomplished (for example iOS build 147 QA validation on Normal) or include a low-priority refactor. The 0.30 drop on Normal is a change from 1.00 to 0.70 in all 3 runs, so it is consistent and not noise. It is not a failure, but it is the weakest result in this iteration and it moved the wrong way.
+
+Decision: keep v3. It does not hurt any bar, it reduces the Busy omission and gives the best assertion pass rate so far (97.0%). It does not meet its own success criterion, and the remaining weakness is no longer a false claim but a lack of margin: `highlights_prioritization` and `synthesis_actionability` sit at 0.70, exactly at their pass bar, in nearly every cell.
+
+Candidate hypotheses for Iteration 3 (pending decision, one per iteration):
+1. Repetition and Highlights quality: limit Highlights to 2–3 items and require Accomplished to add detail rather than restate them. This targets the shared reason behind 0.70 on both `highlights_prioritization` and `synthesis_actionability`.
+2. "Continue" imprecision: require next steps to use verbs that match the issue status (open and unassigned work is "assign" or "start", not "continue").
+3. Remaining Busy omission: add an explicit instruction that every release in the period must appear in Accomplished. Weaker than the first two, because the current phrase already moved the result from 1 of 3 to 2 of 3.
 
 ---
 
