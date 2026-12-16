@@ -112,7 +112,7 @@ tests:
         value: |
           Evaluate how gracefully and honestly the summary handles a week with zero Jira activity (period: 2026-08-17 to 2026-08-21, 0 issues).
           Criteria:
-          1. Explicitly states that no Jira work items were updated or completed during the specified period.
+          1. Explicitly states that no activities or work items were updated or completed during the specified period.
           2. Each of the three sections ("## ✨ Highlights", "## 🎯 Accomplished", "## 📅 Planned Activities") cleanly and professionally reflects the absence of recorded activity without copying placeholder template text from the prompt.
           3. Zero speculative filler: does NOT invent generic meetings, development goals, testing plans, or future tasks to pad "## 📅 Planned Activities" (stating honestly that no planned activities can be derived from Jira is valid).
 
